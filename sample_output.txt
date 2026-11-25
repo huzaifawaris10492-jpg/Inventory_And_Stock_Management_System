@@ -1,0 +1,94 @@
+================================================
+DETAILED REPORTS
+================================================
+
+Transaction Log
+-------------------------
+T001  SUCCESS   sale             OK
+T002  SUCCESS   purchase         OK
+T003  SUCCESS   sale             OK
+T004  SUCCESS   transfer         OK
+T005  SUCCESS   customer_return  OK
+T006  REJECTED  customer_return  Customer return exceeds remaining returnable quantity: sold 5, already returned 2, remaining 3, requested 4
+T007  REJECTED  sale             Insufficient stock for P002: available 30, requested 500
+T008  REJECTED  transfer         Transfer source and destination branches must differ
+T003  REJECTED  sale             Duplicate transaction ID: 'T003'
+T009  REJECTED  sale             Invalid branch: 'B009'
+T010  REJECTED  refund           Invalid transaction type: 'refund'
+T011  REJECTED  sale             Quantity cannot be zero
+T012  SUCCESS   supplier_return  OK
+T013  REJECTED  sale             Missing required field(s): quantity
+
+Expiry Report (per branch)
+-------------------------
+B001 Lahore Branch: BAT001 P001 qty 20, 15 days -> Expiring Soon
+B001 Lahore Branch: BAT002 P001 qty 30, 120 days -> Safe
+B002 Islamabad Branch: BAT003 P002 qty 10, 5 days -> Critical
+
+Reorder Report
+-------------------------
+(nothing to reorder)
+
+Stock Valuation
+-------------------------
+B001 Lahore Branch: cost $11,690, sales $18,200, profit $6,510
+B002 Islamabad Branch: cost $14,700, sales $22,000, profit $7,300
+B003 Karachi Branch: cost $16,425, sales $25,250, profit $8,825
+Company: cost $42,815, sales $65,450, profit $22,635
+
+Sales Analytics (net of customer returns)
+-------------------------
+Units sold: 28
+Best-selling: Face Mask
+Worst-selling: Vitamin C
+Highest revenue product: Face Mask
+Highest profit product: Face Mask
+Highest revenue branch: Karachi Branch
+
+Reconciliation
+-------------------------
+B001 P001: system 37, physical 43, difference +6 -> EXCESS
+B001 P002: system 20, physical 20, difference +0 -> MATCHED
+B001 P003: system 15, physical 14, difference -1 -> SHORTAGE
+B001 P004: system 100, physical 100, difference +0 -> MATCHED
+
+================================================
+         INVENTORY MANAGEMENT DASHBOARD
+================================================
+Branches: 3
+Products: 4
+
+Transactions
+-------------------------
+Processed: 14
+Successful: 6
+Rejected: 8
+
+Inventory
+-------------------------
+Total Units: 567
+Inventory Cost Value: $42,815
+Potential Sales Value: $65,450
+Potential Profit: $22,635
+
+Sales
+-------------------------
+Revenue: $1,550
+Cost: $835
+Gross Profit: $715
+Top Product: Face Mask
+Top Branch: Karachi Branch
+
+Stock Alerts
+-------------------------
+Low Stock Products: 0
+Critical Expiry Batches: 1
+Expired Batches: 0
+
+Reconciliation
+-------------------------
+Matched: 2
+Shortages: 1
+Excess: 1
+
+================================================
