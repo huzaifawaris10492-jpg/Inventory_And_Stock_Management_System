@@ -67,7 +67,6 @@ physical_stock: dict[str, Any] = {
     }
 }
 
-# Extra transactions used by main.py to demonstrate every outcome (SUCCESS and REJECTED).
 demo_transactions: list[Any] = [
     {"id": "T004", "type": "transfer", "from_branch": "B001", "to_branch": "B002", "product": "P001", "quantity": 10},
     {"id": "T005", "type": "customer_return", "branch": "B001", "product": "P001", "quantity": 2},

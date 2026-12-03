@@ -1,17 +1,21 @@
+import math
+
 from data import products, branches
-from validation import clean_text
+from validation import clean_text, MAX_TEXT_LENGTH
 from reports import (
     generate_expiry_report, generate_reorder_report, calculate_stock_value, generate_sales_report,
-    reconcile_inventory, check_data_integrity, total_units,
+    reconcile_inventory, check_data_integrity, check_history_integrity, total_units,
 )
 
-WIDTH = 48  # global setting used by every printing function
+WIDTH = 48
 
 
 def make_money_formatter(symbol="$"):
-    """Closure: `symbol` lives in the enclosing scope and is remembered by `money`."""
     def money(amount):
-        return f"{symbol}{round(amount, 2):,}"
+        if not isinstance(amount, (int, float)) or isinstance(amount, bool) or not math.isfinite(amount):
+            return "N/A"
+        sign = "-" if round(amount, 2) < 0 else ""
+        return f"{sign}{symbol}{abs(amount):,.2f}"
     return money
 
 
@@ -24,14 +28,11 @@ def print_section(title, *lines):
 
 
 def _name(table, key):
-    """Display name of a product/branch (control characters escaped); N/A when there is none."""
     if not key:
         return "N/A"
     record = table.get(key)
     return clean_text(record.get("name", key) if isinstance(record, dict) else key)
 
-
-# ---------- Detailed reports ----------
 
 def print_reports(history, physical_stock):
     money = make_money_formatter()
@@ -51,7 +52,7 @@ def print_reports(history, physical_stock):
     ] or ["(no transactions)"])
 
     print_section("Expiry Report (per branch)", *[
-        f"{bid} {_name(branches, bid)}: {b['batch']} {b['product']} qty {b['quantity']}, "
+        f"{bid} {_name(branches, bid)}: {clean_text(b['batch'], MAX_TEXT_LENGTH)} {b['product']} qty {b['quantity']}, "
         f"{b['expiry_days']} days -> {b['status']}"
         for bid, rows in expiry.items() for b in rows
     ] or ["(no valid batches)"], *[f"Skipped: {issue}" for issue in expiry_issues])
@@ -84,13 +85,11 @@ def print_reports(history, physical_stock):
         for bid, rows in reconciliation.items() for pid, r in rows.items()
     ] or ["(nothing counted)"], *[f"Issue: {issue}" for issue in recon_issues])
 
-    problems = check_data_integrity()
+    problems = check_data_integrity() + check_history_integrity(history)
     if problems:
         print_section("Data Warnings", *problems)
     print()
 
-
-# ---------- Final dashboard ----------
 
 def generate_inventory_dashboard(history, physical_stock):
     money = make_money_formatter()

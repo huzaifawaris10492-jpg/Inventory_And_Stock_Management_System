@@ -1,12 +1,14 @@
+from typing import Any
+
 from validation import validate_transaction, get_inventory, is_int, MAX_STOCK
 
 
-def build_result(txn, status, reason, **extra):
+def build_result(txn: Any, status: str, reason: str, **extra: Any) -> dict[str, Any]:
     base = dict(txn) if isinstance(txn, dict) else {"raw": repr(txn)[:200]}
     return {**base, **extra, "status": status, "reason": reason}
 
 
-def process_transaction(txn, history):
+def process_transaction(txn: Any, history: Any) -> dict[str, Any]:
     try:
         is_valid, reason = validate_transaction(txn, history)
     except Exception as error:
@@ -29,10 +31,14 @@ def process_transaction(txn, history):
     return build_result(txn, "SUCCESS", "OK")
 
 
-def process_all(txn_list, history=None):
-    history = [] if history is None else history
+def process_all(txn_list: Any, history: Any = None) -> list[dict[str, Any]]:
     if not isinstance(txn_list, (list, tuple)):
-        return history
+        return [] if history is None or not isinstance(history, list) else history
+    if history is None:
+        history = []
+    if not isinstance(history, list):
+        reason = f"History must be a list, got {type(history).__name__}"
+        return [build_result(txn, "REJECTED", reason) for txn in txn_list]
     for txn in txn_list:
         history.append(process_transaction(txn, history))
     return history

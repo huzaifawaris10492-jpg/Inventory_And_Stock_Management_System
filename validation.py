@@ -1,12 +1,15 @@
 import math
+from typing import Any, TypeGuard
 
 from data import products, branches
 
 VALID_TYPES = {"purchase", "sale", "customer_return", "supplier_return", "transfer"}
 
-MAX_QUANTITY = 1_000_000      
-MAX_STOCK = 10_000_000        
-MAX_TEXT_LENGTH = 64         
+MAX_QUANTITY = 1_000_000
+MAX_STOCK = 10_000_000
+MAX_TEXT_LENGTH = 64
+MAX_AMOUNT = 1_000_000_000_000
+MAX_EXPIRY_DAYS = 100_000
 
 _SIMPLE_FIELDS = ["id", "type", "branch", "product", "quantity"]
 REQUIRED_FIELDS = {
@@ -21,18 +24,20 @@ REQUIRED_FIELDS = {
 TEXT_FIELDS = ("id", "type", "branch", "from_branch", "to_branch", "product")
 
 
-
-def is_int(value):
-    """True for real integers only (bool is a subclass of int, so exclude it)."""
+def is_int(value: Any) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def is_number(value):
+def is_number(value: Any) -> TypeGuard[int | float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def is_amount(value):
-    return is_number(value) and math.isfinite(value) and value >= 0
+    if not is_number(value):
+        return False
+    if isinstance(value, int) and abs(value) > MAX_AMOUNT:
+        return False
+    return math.isfinite(value) and 0 <= value <= MAX_AMOUNT
 
 
 def clean_text(value, limit=60):
@@ -51,16 +56,39 @@ def normalize_id(value):
 
 def get_inventory(branch_id):
     branch = branches[branch_id]
-    if not isinstance(branch.get("inventory"), dict):
+    if "inventory" not in branch:
         branch["inventory"] = {}
-    return branch["inventory"]
+    inventory = branch["inventory"]
+    if not isinstance(inventory, dict):
+        raise ValueError(f"inventory of branch {branch_id} is corrupt: {type(inventory).__name__}")
+    return inventory
+
+
+def peek_inventory(branch_id):
+    branch = branches.get(branch_id)
+    inventory = branch.get("inventory") if isinstance(branch, dict) else None
+    return dict(inventory) if isinstance(inventory, dict) else {}
+
+
+def is_valid_history_entry(entry):
+    if not isinstance(entry, dict) or entry.get("status") != "SUCCESS":
+        return False
+    quantity, branch_id, product_id = entry.get("quantity"), entry.get("branch"), entry.get("product")
+    return (
+        is_int(quantity)
+        and 0 < quantity <= MAX_QUANTITY
+        and isinstance(branch_id, str)
+        and branch_id in branches
+        and isinstance(product_id, str)
+        and product_id in products
+    )
 
 
 def total_quantity(history, **filters):
     return sum(
         t["quantity"]
         for t in history
-        if isinstance(t, dict) and t.get("status") == "SUCCESS" and is_int(t.get("quantity"))
+        if is_valid_history_entry(t)
         and all(t.get(key) == value for key, value in filters.items())
     )
 
@@ -92,7 +120,6 @@ def validate_transaction(txn, history):
     if not ok:
         return False, reason
     return TYPE_CHECKS[txn["type"]](txn, history)
-
 
 
 def check_required_fields(txn, history):
@@ -148,8 +175,11 @@ def check_valid_branches(txn, history):
     for key in keys:
         if txn[key] not in branches:
             return False, f"Invalid branch: {safe_text(txn[key])}"
-        if not isinstance(branches[txn[key]], dict):
+        record = branches[txn[key]]
+        if not isinstance(record, dict):
             return False, f"Branch record is corrupt: {safe_text(txn[key])}"
+        if "inventory" in record and not isinstance(record["inventory"], dict):
+            return False, f"Inventory of branch {safe_text(txn[key])} is corrupt, transaction refused"
     return True, ""
 
 
@@ -159,7 +189,6 @@ def check_valid_product(txn, history):
     if not isinstance(products[txn["product"]], dict):
         return False, f"Product record is corrupt: {safe_text(txn['product'])}"
     return True, ""
-
 
 
 def _current_stock(inventory, product_id):
@@ -214,28 +243,28 @@ def check_return_within_limit(txn, history):
 
 
 def _check_purchase(txn, history):
-    return check_room_for_stock(txn, get_inventory(txn["branch"]))
+    return check_room_for_stock(txn, peek_inventory(txn["branch"]))
 
 
 def _check_customer_return(txn, history):
     ok, reason = check_return_within_limit(txn, history)
     if not ok:
         return False, reason
-    return check_room_for_stock(txn, get_inventory(txn["branch"]))
+    return check_room_for_stock(txn, peek_inventory(txn["branch"]))
 
 
 def _check_stock_in_branch(txn, history):
-    return check_sufficient_stock(txn, get_inventory(txn["branch"]))
+    return check_sufficient_stock(txn, peek_inventory(txn["branch"]))
 
 
 def _check_transfer(txn, history):
     ok, reason = check_transfer_branches_differ(txn)
     if not ok:
         return False, reason
-    ok, reason = check_sufficient_stock(txn, get_inventory(txn["from_branch"]))
+    ok, reason = check_sufficient_stock(txn, peek_inventory(txn["from_branch"]))
     if not ok:
         return False, reason
-    return check_room_for_stock(txn, get_inventory(txn["to_branch"]))
+    return check_room_for_stock(txn, peek_inventory(txn["to_branch"]))
 
 
 TYPE_CHECKS = {

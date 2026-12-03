@@ -31,10 +31,10 @@ Reorder Report
 
 Stock Valuation
 -------------------------
-B001 Lahore Branch: cost $11,690, sales $18,200, profit $6,510
-B002 Islamabad Branch: cost $14,700, sales $22,000, profit $7,300
-B003 Karachi Branch: cost $16,425, sales $25,250, profit $8,825
-Company: cost $42,815, sales $65,450, profit $22,635
+B001 Lahore Branch: cost $11,690.00, sales $18,200.00, profit $6,510.00
+B002 Islamabad Branch: cost $14,700.00, sales $22,000.00, profit $7,300.00
+B003 Karachi Branch: cost $16,425.00, sales $25,250.00, profit $8,825.00
+Company: cost $42,815.00, sales $65,450.00, profit $22,635.00
 
 Sales Analytics (net of customer returns)
 -------------------------
@@ -67,15 +67,15 @@ Rejected: 8
 Inventory
 -------------------------
 Total Units: 567
-Inventory Cost Value: $42,815
-Potential Sales Value: $65,450
-Potential Profit: $22,635
+Inventory Cost Value: $42,815.00
+Potential Sales Value: $65,450.00
+Potential Profit: $22,635.00
 
 Sales
 -------------------------
-Revenue: $1,550
-Cost: $835
-Gross Profit: $715
+Revenue: $1,550.00
+Cost: $835.00
+Gross Profit: $715.00
 Top Product: Face Mask
 Top Branch: Karachi Branch
 

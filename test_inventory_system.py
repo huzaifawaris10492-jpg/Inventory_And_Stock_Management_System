@@ -1,5 +1,3 @@
-"""Plain-function tests (no classes, no external packages).
-Run:  python test_inventory_system.py      (pytest also works: setup_function resets the data)"""
 import contextlib
 import copy
 import inspect
@@ -24,7 +22,6 @@ ORIGINAL = {name: copy.deepcopy(getattr(data, name)) for name in ("products", "b
 
 
 def reset_data():
-    """Restore starter data in place (modules hold references to these exact objects)."""
     for name in ("products", "branches"):
         live = getattr(data, name)
         live.clear()
@@ -33,7 +30,6 @@ def reset_data():
 
 
 def setup_function(_function=None):
-    """pytest calls this before every test; our own runner does the same. Each test starts from starter data."""
     reset_data()
 
 
@@ -72,8 +68,6 @@ def history_with(*txns):
     return process_all(list(txns))
 
 
-# ---------- Transaction effects ----------
-
 def test_sale_reduces_stock():
     assert run(sale(quantity=5))["status"] == "SUCCESS"
     assert stock("B001", "P001") == 45
@@ -105,8 +99,6 @@ def test_every_result_has_status_and_reason():
         assert result["status"] in ("SUCCESS", "REJECTED") and result["reason"]
 
 
-# ---------- Stock can never go negative ----------
-
 def test_sale_more_than_stock_rejected_with_quantities():
     assert_rejected(run(sale(quantity=51)), "available 50", "requested 51")
     assert stock("B001", "P001") == 50
@@ -137,8 +129,6 @@ def test_rejected_transactions_leave_all_stock_unchanged():
     assert all_stock() == before
 
 
-# ---------- Customer returns ----------
-
 def test_return_spec_example_sold_5_returned_2_attempt_4_rejected():
     history = history_with(sale(id="S1", quantity=5), sale(id="R1", type="customer_return", quantity=2))
     result = process_transaction(sale(id="R2", type="customer_return", quantity=4), history)
@@ -165,8 +155,6 @@ def test_rejected_sale_does_not_count_as_sold():
     assert total_quantity(history, type="sale") == 0
     assert_rejected(process_transaction(sale(id="R1", type="customer_return"), history))
 
-
-# ---------- Mandatory validation ----------
 
 def test_invalid_product_branch_and_type():
     assert_rejected(run(sale(product="P999")), "Invalid product")
@@ -214,8 +202,6 @@ def test_malformed_ids_in_history_do_not_break_duplicate_check():
     assert process_transaction(sale(id="OK1"), history)["status"] == "SUCCESS"
 
 
-# ---------- Empty inventory and consistency ----------
-
 def test_empty_inventory_branch_handles_every_type():
     data.branches["B009"] = {"name": "Empty", "inventory": {}}
     assert_rejected(run(sale(branch="B009")), "available 0")
@@ -234,7 +220,10 @@ def test_branch_with_no_inventory_key_or_none_inventory():
     data.branches["B008"] = {"name": "No inventory key"}
     data.branches["B007"] = {"name": "None inventory", "inventory": None}
     assert_rejected(run(sale(branch="B008")), "available 0")
-    assert run(sale(branch="B007", type="purchase"))["status"] == "SUCCESS"
+    assert run(sale(id="P8", branch="B008", type="purchase"))["status"] == "SUCCESS"
+    assert data.branches["B008"]["inventory"] == {"P001": 1}
+    assert_rejected(run(sale(id="P7", branch="B007", type="purchase")), "corrupt")
+    assert data.branches["B007"]["inventory"] is None
 
 
 def test_failure_during_processing_rolls_back_source_stock():
@@ -260,8 +249,6 @@ def test_validate_transaction_does_not_change_stock():
     validate_transaction(sale(quantity=5), [])
     assert all_stock() == before
 
-
-# ---------- Expiry ----------
 
 def test_classify_batch_thresholds():
     expected = {-5: "Expired", 0: "Expired", 1: "Critical", 7: "Critical",
@@ -308,11 +295,9 @@ def test_expiry_empty_batches():
     assert reports.generate_expiry_report() == ({}, [])
 
 
-# ---------- Reorder ----------
-
 def test_reorder_includes_stock_at_or_below_level():
-    data.branches["B001"]["inventory"]["P001"] = 10   # equal to level -> flagged
-    data.branches["B001"]["inventory"]["P002"] = 6    # above level -> not flagged
+    data.branches["B001"]["inventory"]["P001"] = 10
+    data.branches["B001"]["inventory"]["P002"] = 6
     data.branches["B002"]["inventory"]["P004"] = 3
     report = reports.generate_reorder_report()
     assert [r["product"] for r in report["B001"]] == ["P001"]
@@ -323,8 +308,6 @@ def test_reorder_ignores_unknown_product_and_bad_quantity():
     data.branches["B001"]["inventory"].update({"P999": 1, "P002": "x", "P003": -4})
     assert "B001" not in reports.generate_reorder_report()
 
-
-# ---------- Valuation ----------
 
 def test_valuation_starter_data():
     result = reports.calculate_stock_value()
@@ -345,8 +328,6 @@ def test_branch_named_company_does_not_clash():
     result = reports.calculate_stock_value()
     assert "company" in result["branches"] and result["company"]["cost_value"] == 41050 + 12600
 
-
-# ---------- Sales analytics ----------
 
 def test_sales_analytics_basic_figures():
     history = process_all(data.transactions)
@@ -380,8 +361,6 @@ def test_sales_analytics_empty_and_junk_history():
     assert reports.generate_sales_report(["junk", None, {}, {"status": "SUCCESS"}])["total_revenue"] == 0
 
 
-# ---------- Reconciliation ----------
-
 PHYSICAL = {"B001": {"P001": 43, "P002": 20, "P003": 14, "P004": 100}}
 
 
@@ -410,8 +389,6 @@ def test_reconciliation_flags_uncounted_products():
     assert sum("not counted" in i for i in issues) == 3
 
 
-# ---------- Data integrity ----------
-
 def test_integrity_check_finds_bad_data_and_reports_skip_it():
     data.products["P005"] = {"name": "Broken", "price": "free"}
     data.branches["B001"]["inventory"].update({"P999": 3, "P002": -1})
@@ -423,8 +400,6 @@ def test_integrity_check_finds_bad_data_and_reports_skip_it():
 def test_clean_data_has_no_integrity_problems():
     assert reports.check_data_integrity() == []
 
-
-# ---------- Dashboard / end to end ----------
 
 def capture(function, *args):
     buffer = io.StringIO()
@@ -465,18 +440,13 @@ def test_low_stock_products_counts_distinct_products():
 
 
 def test_money_formatter_closure():
-    assert dashboard.make_money_formatter()(43675) == "$43,675"
+    assert dashboard.make_money_formatter()(43675) == "$43,675.00"
     assert dashboard.make_money_formatter("Rs ")(1500.456) == "Rs 1,500.46"
 
 
-# =====================================================================================
-# Function-by-function tests (one or more per function) + security / hardening tests
-# =====================================================================================
 MAX_Q = validation.MAX_QUANTITY
 MAX_S = validation.MAX_STOCK
 
-
-# ---------- validation.py helpers ----------
 
 def test_is_int():
     assert validation.is_int(0) and validation.is_int(-3) and validation.is_int(10 ** 20)
@@ -494,6 +464,12 @@ def test_is_number():
 def test_is_amount_rejects_negative_nan_inf_and_non_numbers():
     assert validation.is_amount(0) and validation.is_amount(99.5)
     for bad in (-1, -0.01, math.nan, math.inf, -math.inf, True, "5", None):
+        assert not validation.is_amount(bad), bad
+
+
+def test_is_amount_never_crashes_on_overflow_and_enforces_max():
+    assert validation.is_amount(validation.MAX_AMOUNT)
+    for bad in (10 ** 400, -10 ** 400, 1e308, validation.MAX_AMOUNT + 1):
         assert not validation.is_amount(bad), bad
 
 
@@ -517,14 +493,19 @@ def test_normalize_id():
     assert validation.normalize_id(5) is None and validation.normalize_id(None) is None
 
 
-def test_get_inventory_returns_live_dict_and_repairs_missing():
+def test_get_inventory_returns_live_dict_creates_missing_and_refuses_corrupt():
     live = validation.get_inventory("B001")
     live["P001"] = 7
     assert data.branches["B001"]["inventory"]["P001"] == 7
-    data.branches["B002"]["inventory"] = None
-    assert validation.get_inventory("B002") == {} and data.branches["B002"]["inventory"] == {}
     del data.branches["B003"]["inventory"]
-    assert validation.get_inventory("B003") == {}
+    assert validation.get_inventory("B003") == {} and data.branches["B003"]["inventory"] == {}
+    data.branches["B002"]["inventory"] = None
+    try:
+        validation.get_inventory("B002")
+        raise AssertionError("expected ValueError")
+    except ValueError:
+        pass
+    assert data.branches["B002"]["inventory"] is None
 
 
 def test_get_inventory_unknown_branch_raises_keyerror():
@@ -535,15 +516,72 @@ def test_get_inventory_unknown_branch_raises_keyerror():
         pass
 
 
+def test_peek_inventory_is_read_only_and_repairs_nothing():
+    before = copy.deepcopy(data.branches)
+    assert validation.peek_inventory("B001") == {"P001": 50, "P002": 20, "P003": 15, "P004": 100}
+    data.branches["B002"]["inventory"] = None
+    assert validation.peek_inventory("B002") == {} and data.branches["B002"]["inventory"] is None
+    del data.branches["B003"]["inventory"]
+    assert validation.peek_inventory("B003") == {} and "inventory" not in data.branches["B003"]
+    data.branches["B001"]["inventory"] = ["not", "a", "dict"]
+    assert validation.peek_inventory("B001") == {} and data.branches["B001"]["inventory"] == ["not", "a", "dict"]
+    assert validation.peek_inventory("NOPE") == {}
+    data.branches.clear()
+    data.branches.update(copy.deepcopy(before))
+
+
+def test_peek_inventory_mutating_result_does_not_affect_stored_data():
+    live = validation.peek_inventory("B001")
+    live["P001"] = 999
+    assert data.branches["B001"]["inventory"]["P001"] == 50
+
+
+def test_is_valid_history_entry_requires_real_branch_product_and_positive_quantity():
+    good = {"status": "SUCCESS", "branch": "B001", "product": "P001", "quantity": 3}
+    assert validation.is_valid_history_entry(good)
+    for bad in (
+        {**good, "status": "REJECTED"},
+        {**good, "quantity": -5},
+        {**good, "quantity": 0},
+        {**good, "quantity": "5"},
+        {**good, "quantity": True},
+        {**good, "branch": "B999"},
+        {**good, "product": "P999"},
+        None, "junk", 5,
+    ):
+        assert not validation.is_valid_history_entry(bad), bad
+
+
 def test_total_quantity_filters_and_ignores_bad_entries():
     history = process_all([sale(id="A", quantity=3), sale(id="B", quantity=4, branch="B002"),
-                           sale(id="C", quantity=999)])  # C rejected
+                           sale(id="C", quantity=999)])
     assert validation.total_quantity(history, type="sale") == 7
     assert validation.total_quantity(history, type="sale", branch="B002") == 4
     assert validation.total_quantity(history, type="purchase") == 0
     assert validation.total_quantity([]) == 0
     junk = [None, "x", {"status": "SUCCESS", "quantity": "5"}, {"status": "SUCCESS", "quantity": True}]
     assert validation.total_quantity(junk) == 0
+
+
+def test_total_quantity_rejects_negative_and_forged_reference_history():
+    history = [{"id": "F1", "type": "customer_return", "branch": "B001", "product": "P001",
+                "quantity": -100, "status": "SUCCESS", "reason": "OK"}]
+    assert validation.total_quantity(history, type="customer_return") == 0
+    history = [{"id": "F2", "type": "sale", "branch": "B999", "product": "P001",
+                "quantity": 50, "status": "SUCCESS", "reason": "OK"}]
+    assert validation.total_quantity(history, type="sale") == 0
+    history = [{"id": "F3", "type": "sale", "branch": "B001", "product": "P999",
+                "quantity": 50, "status": "SUCCESS", "reason": "OK"}]
+    assert validation.total_quantity(history, type="sale") == 0
+
+
+def test_return_limit_cannot_be_inflated_by_forged_negative_return_in_history():
+    history = process_all([sale(id="S1", quantity=5)])
+    history.append({"id": "FAKE", "type": "customer_return", "branch": "B001", "product": "P001",
+                     "quantity": -100, "status": "SUCCESS", "reason": "OK"})
+    result = process_transaction(sale(id="R1", type="customer_return", quantity=50), history)
+    assert_rejected(result, "sold 5", "already returned 0", "remaining 5", "requested 50")
+    assert stock("B001", "P001") == 45
 
 
 def test_run_checks_order_and_short_circuit():
@@ -573,15 +611,13 @@ def test_validate_transaction_accepts_valid_and_rejects_non_dict_and_bad_history
     assert not ok and "History must be a list" in reason
 
 
-# ---------- validation.py individual checks ----------
-
 def test_check_required_fields():
     assert validation.check_required_fields(sale(), []) == (True, "")
     ok, reason = validation.check_required_fields({"type": "sale"}, [])
     assert not ok and "id" in reason and "quantity" in reason
     ok, reason = validation.check_required_fields({"id": "1", "type": "transfer", "product": "P001", "quantity": 1}, [])
     assert not ok and "from_branch" in reason and "to_branch" in reason
-    assert validation.check_required_fields({"id": "1", "type": ["sale"]}, [])[0]  # bad type is caught by later checks
+    assert validation.check_required_fields({"id": "1", "type": ["sale"]}, [])[0]
     assert not validation.check_required_fields({"id": "1"}, [])[0]
 
 
@@ -700,8 +736,6 @@ def test_type_specific_checks_directly():
 def test_type_checks_table_covers_every_valid_type():
     assert set(validation.TYPE_CHECKS) == validation.VALID_TYPES == set(txmod._HANDLERS)
 
-
-# ---------- transactions.py ----------
 
 def test_build_result_adds_status_and_reason_and_extras():
     result = txmod.build_result({"id": "1", "status": "FORGED"}, "REJECTED", "why", note="n")
@@ -827,8 +861,6 @@ def test_adjust_stock_is_the_last_line_of_defence():
     assert data.branches["B001"]["inventory"]["P009"] == 3
 
 
-# ---------- Hardening: process-level security tests ----------
-
 def test_huge_quantity_rejected_everywhere():
     before = all_stock()
     for kind in ("purchase", "sale", "customer_return", "supplier_return"):
@@ -854,7 +886,7 @@ def test_log_injection_is_neutralised():
     assert_rejected(result, "Invalid value")
     assert "\n" not in result["reason"]
     text = capture(dashboard.print_reports, [result], {})
-    assert not any(line.startswith("T999") for line in text.splitlines())   # no forged log line
+    assert not any(line.startswith("T999") for line in text.splitlines())
     esc = run(sale(branch="\x1b[2J\x1b[31m"))
     assert "\x1b" not in esc["reason"]
     assert "\x1b" not in capture(dashboard.print_reports, [esc], {})
@@ -916,17 +948,15 @@ def test_many_transactions_run_in_reasonable_time():
     assert all(h["status"] == "SUCCESS" for h in history) and stock("B001", "P001") == 1550
 
 
-# ---------- reports.py ----------
-
 def test_usable_products_drops_negative_nan_inf_and_non_dict():
-    data.products["N1"] = {"name": "neg", "price": -1, "cost": 1, "reorder_level": 1}
-    data.products["N2"] = {"name": "nan", "price": float("nan"), "cost": 1, "reorder_level": 1}
-    data.products["N3"] = {"name": "inf", "price": 1, "cost": float("inf"), "reorder_level": 1}
-    data.products["N4"] = {"name": "neglvl", "price": 1, "cost": 1, "reorder_level": -2}
+    data.products["N1"] = {"name": "neg", "category": "c", "price": -1, "cost": 1, "reorder_level": 1}
+    data.products["N2"] = {"name": "nan", "category": "c", "price": float("nan"), "cost": 1, "reorder_level": 1}
+    data.products["N3"] = {"name": "inf", "category": "c", "price": 1, "cost": float("inf"), "reorder_level": 1}
+    data.products["N4"] = {"name": "neglvl", "category": "c", "price": 1, "cost": 1, "reorder_level": -2}
     data.products["N5"] = "text"
-    data.products["N6"] = {"name": "bool", "price": True, "cost": 1, "reorder_level": 1}
-    data.products["N7"] = {"name": "missing", "price": 1}
-    data.products["OK"] = {"name": "fine", "price": 0, "cost": 0, "reorder_level": 0}
+    data.products["N6"] = {"name": "bool", "category": "c", "price": True, "cost": 1, "reorder_level": 1}
+    data.products["N7"] = {"name": "missing", "category": "c", "price": 1}
+    data.products["OK"] = {"name": "fine", "category": "c", "price": 0, "cost": 0, "reorder_level": 0}
     assert set(reports.usable_products()) == {"P001", "P002", "P003", "P004", "OK"}
 
 
@@ -936,6 +966,18 @@ def test_negative_price_cannot_distort_valuation_or_sales():
     assert reports.calculate_branch_value("B001")["sales_value"] == 20 * 250 + 15 * 300 + 100 * 50
     history = process_all([sale(id="S", quantity=2)])
     assert reports.generate_sales_report(history)["total_revenue"] == 0
+
+
+def test_overflow_and_huge_prices_are_excluded_not_crashing():
+    data.products["P001"]["price"] = 10 ** 400
+    assert "P001" not in reports.usable_products()
+    assert reports.calculate_branch_value("B001") == {"cost_value": 9100, "sales_value": 14500, "profit": 5400}
+    data.products["P002"]["price"] = 1e308
+    data.products["P002"]["cost"] = 1e308
+    assert "P002" not in reports.usable_products()
+    valuation = reports.calculate_stock_value()
+    for value in valuation["company"].values():
+        assert math.isfinite(value)
 
 
 def test_clean_inventory():
@@ -949,26 +991,36 @@ def test_clean_inventory():
     assert reports.clean_inventory("B003", catalog) == {}
 
 
+def test_corrupt_stock_products_flags_known_products_with_bad_values_only():
+    catalog = reports.usable_products()
+    data.branches["B001"]["inventory"].update({"P999": 5, "P002": -1, "P003": "x", "P004": MAX_S + 1})
+    assert reports.corrupt_stock_products("B001", catalog) == {"P002", "P003", "P004"}
+    assert reports.corrupt_stock_products("NOPE", catalog) == set()
+    data.branches["B002"]["inventory"] = []
+    assert reports.corrupt_stock_products("B002", catalog) == set()
+    data.branches["B003"] = "str"
+    assert reports.corrupt_stock_products("B003", catalog) == set()
+
+
 def test_check_data_integrity_messages_are_single_line():
     data.branches["B001"]["inventory"]["bad\nid"] = 3
     data.branches["B002"]["inventory"] = "oops"
     data.branches["B003"]["inventory"]["P001"] = MAX_S + 1
-    data.products["P010"] = {"name": "x", "price": -1, "cost": 1, "reorder_level": 1}
+    data.products["P010"] = {"name": "x", "category": "c", "price": -1, "cost": 1, "reorder_level": 1}
     problems = reports.check_data_integrity()
     assert len(problems) == 4 and all("\n" not in p for p in problems)
-    assert any("negative" in p for p in problems)
+    assert any("invalid" in p for p in problems)
 
 
 def test_total_units():
     assert reports.total_units() == 580
-    data.branches["B001"]["inventory"]["P001"] = -9      # corrupt figure is ignored, not subtracted
+    data.branches["B001"]["inventory"]["P001"] = -9
     assert reports.total_units() == 530
     data.branches.clear()
     assert reports.total_units() == 0
 
 
 def batch_problem(record, seen):
-    """_batch_problem returns None when the batch is fine; this wrapper always returns text."""
     return reports._batch_problem(record, seen) or ""
 
 
@@ -998,6 +1050,19 @@ def test_expiry_issue_messages_cannot_inject_newlines():
     data.batches[:] = [batch(batch="evil\nFAKE LINE", product="PX")]
     issues = reports.generate_expiry_report()[1]
     assert len(issues) == 1 and "\n" not in issues[0]
+
+
+def test_batch_id_with_control_characters_is_rejected_not_leaked():
+    data.batches[:] = [batch(batch="BAT\x1b[31mX\ninjected")]
+    report, issues = reports.generate_expiry_report()
+    assert report == {}
+    assert len(issues) == 1 and "invalid batch id" in issues[0]
+    assert "\n" not in issues[0] and "\x1b" not in issues[0]
+
+
+def test_batch_id_too_long_is_rejected():
+    data.batches[:] = [batch(batch="X" * 65)]
+    assert "invalid batch id" in batch_problem(data.batches[0], set())
 
 
 def test_expiry_report_groups_multiple_branches_and_keeps_order():
@@ -1032,7 +1097,7 @@ def test_top_helper_ties_empty_and_min():
     assert reports._top({}) is None and reports._top({"a": 0, "b": 0}) is None
     assert reports._top({"a": 1, "b": 5, "c": 3}) == "b"
     assert reports._top({"a": 1, "b": 5, "c": 3}, min) == "a"
-    assert reports._top({"a": 5, "b": 5}) == "a"          # tie -> first listed, deterministic
+    assert reports._top({"a": 5, "b": 5}) == "a"
     assert reports._top({"a": -5, "b": -1}) == "b"
 
 
@@ -1046,6 +1111,15 @@ def test_sales_report_survives_forged_history():
         {"status": "SUCCESS", "type": "sale", "product": "P001", "branch": "B001", "quantity": 1.5},
     ]
     assert reports.generate_sales_report(forged)["total_units_sold"] == 0
+
+
+def test_sales_report_rejects_unknown_branch_and_negative_quantity():
+    forged = [{"status": "SUCCESS", "type": "sale", "product": "P001", "branch": "B999", "quantity": 1000}]
+    result = reports.generate_sales_report(forged)
+    assert result["total_revenue"] == 0 and result["revenue_by_branch"] == {"B001": 0, "B002": 0, "B003": 0}
+    assert result["highest_revenue_branch"] is None
+    forged = [{"status": "SUCCESS", "type": "customer_return", "product": "P001", "branch": "B001", "quantity": -100}]
+    assert reports.generate_sales_report(forged)["units_by_product"]["P001"] == 0
 
 
 def test_sales_report_per_product_and_branch_maps():
@@ -1083,7 +1157,13 @@ def test_reconcile_inventory_empty_system_inventory():
     assert report["B001"]["P001"]["status"] == "EXCESS" and issues == []
 
 
-# ---------- dashboard.py / main.py ----------
+def test_reconcile_inventory_corrupt_system_stock_is_flagged_not_matched():
+    data.branches["B001"]["inventory"]["P001"] = "corrupt"
+    report, issues = reports.reconcile_inventory({"B001": {"P001": 0}})
+    assert "P001" not in report["B001"]
+    assert any("corrupt" in issue and "P001" in issue for issue in issues)
+    assert not any("not counted" in issue and "P001" in issue for issue in issues)
+
 
 def test_print_section_format():
     text = capture(dashboard.print_section, "Title", "line 1", "line 2")
@@ -1103,8 +1183,10 @@ def test_name_helper():
 
 def test_money_formatter_edge_values():
     money = dashboard.make_money_formatter()
-    assert money(0) == "$0" and money(1234567) == "$1,234,567" and money(0.005) in ("$0.0", "$0.01")
-    assert dashboard.make_money_formatter("EUR ")(10) == "EUR 10"
+    assert money(0) == "$0.00" and money(1234567) == "$1,234,567.00" and money(1.5) == "$1.50"
+    assert money(-5) == "-$5.00" and money(-0.001) == "$0.00"
+    assert money(float("nan")) == "N/A" and money(float("inf")) == "N/A" and money(None) == "N/A" and money(True) == "N/A"
+    assert dashboard.make_money_formatter("EUR ")(10) == "EUR 10.00"
 
 
 def test_print_reports_sections_and_log_lines():
@@ -1117,7 +1199,7 @@ def test_print_reports_sections_and_log_lines():
 
 
 def test_print_reports_shows_data_warnings_and_tolerates_junk_history():
-    data.products["PBAD"] = {"name": "bad", "price": -1, "cost": 1, "reorder_level": 1}
+    data.products["PBAD"] = {"name": "bad", "category": "c", "price": -1, "cost": 1, "reorder_level": 1}
     text = capture(dashboard.print_reports, [None, "x", 5, {"id": "A", "status": "SUCCESS"}], {})
     assert "Data Warnings" in text and "PBAD" in text
 
@@ -1150,7 +1232,6 @@ def test_main_runs_and_prints_everything():
 
 
 def test_main_script_runs_as_a_program():
-    """`python main.py` exits cleanly and prints the dashboard (covers the __main__ entry point)."""
     folder = os.path.dirname(os.path.abspath(__file__))
     done = subprocess.run([sys.executable, "main.py"], cwd=folder, capture_output=True, text=True, timeout=60, check=False)
     assert done.returncode == 0 and done.stderr == ""
@@ -1158,33 +1239,229 @@ def test_main_script_runs_as_a_program():
 
 
 def test_spec_examples_end_to_end():
-    """Spec section 3 (transfer) and section 4 (return) examples, word for word."""
     history = process_all(data.transactions)
     result = process_transaction({"id": "T004", "type": "transfer", "from_branch": "B001", "to_branch": "B002",
                                   "product": "P001", "quantity": 10}, history)
     assert result["status"] == "SUCCESS" and stock("B001", "P001") == 35 and stock("B002", "P001") == 40
     reset_data()
-    # sold 5, previously returned 2, remaining 3, attempted 4 -> REJECTED
     history = process_all([sale(id="S", quantity=5), sale(id="R1", type="customer_return", quantity=2)])
     result = process_transaction(sale(id="R2", type="customer_return", quantity=4), history)
     assert_rejected(result, "sold 5", "already returned 2", "remaining 3", "requested 4")
 
 
+def test_negative_history_quantity_cannot_raise_return_limit():
+    history = history_with(sale(id="S1", quantity=5))
+    history.append({"id": "FORGED", "type": "customer_return", "branch": "B001", "product": "P001",
+                    "quantity": -100, "status": "SUCCESS", "reason": "OK"})
+    assert_rejected(process_transaction(sale(id="R1", type="customer_return", quantity=50), history),
+                    "sold 5", "remaining 5", "requested 50")
+    report = reports.generate_sales_report(history)
+    assert report["total_units_sold"] == 5 and report["total_revenue"] == 500
+
+
+def test_history_for_unknown_branch_or_product_is_ignored_by_reports_and_limits():
+    history = history_with(sale(id="S1", quantity=2))
+    history.append({"id": "G1", "type": "sale", "branch": "B999", "product": "P001", "quantity": 500,
+                    "status": "SUCCESS", "reason": "OK"})
+    history.append({"id": "G2", "type": "sale", "branch": "B001", "product": "P999", "quantity": 500,
+                    "status": "SUCCESS", "reason": "OK"})
+    history.append({"id": "G3", "type": "sale", "branch": ["B001"], "product": {"x": 1}, "quantity": 5,
+                    "status": "SUCCESS", "reason": "OK"})
+    report = reports.generate_sales_report(history)
+    assert report["total_units_sold"] == 2 and report["highest_revenue_branch"] == "B001"
+    assert "B999" not in report["revenue_by_branch"]
+    assert total_quantity(history, type="sale") == 2
+
+
+def test_history_quantity_above_maximum_is_ignored_and_cannot_overflow_reports():
+    data.products["P001"]["price"] = 100.5
+    history = [{"id": "G", "type": "sale", "branch": "B001", "product": "P001", "quantity": 10 ** 400,
+                "status": "SUCCESS", "reason": "OK"}]
+    assert reports.generate_sales_report(history)["total_units_sold"] == 0
+    assert total_quantity(history) == 0
+
+
+def test_corrupt_system_stock_is_not_reported_as_matched():
+    data.branches["B001"]["inventory"]["P001"] = "corrupt"
+    report, issues = reports.reconcile_inventory({"B001": {"P001": 0}})
+    assert "P001" not in report["B001"]
+    assert any("corrupt" in issue for issue in issues)
+    text = capture(dashboard.generate_inventory_dashboard, [], {"B001": {"P001": 0}})
+    assert "Matched: 0" in text
+
+
+def test_missing_system_stock_still_reconciles_as_zero():
+    del data.branches["B001"]["inventory"]["P001"]
+    report, issues = reports.reconcile_inventory({"B001": {"P001": 0}})
+    assert report["B001"]["P001"]["status"] == "MATCHED" and not any("P001" in i for i in issues)
+
+
+def test_rejected_transaction_never_overwrites_malformed_inventory():
+    malformed = [("P001", 50)]
+    data.branches["B001"]["inventory"] = malformed
+    before = copy.deepcopy(data.branches)
+    for txn in (sale(), sale(type="purchase"), sale(type="customer_return"), sale(type="supplier_return"),
+                transfer(), transfer(from_branch="B002", to_branch="B001")):
+        result = run(txn)
+        assert result["status"] == "REJECTED" and "corrupt" in result["reason"], result
+        assert data.branches == before
+    assert data.branches["B001"]["inventory"] is malformed
+
+
+def test_validation_does_not_modify_branch_state():
+    data.branches["B002"].pop("inventory")
+    before = copy.deepcopy(data.branches)
+    for txn in (sale(branch="B002"), sale(type="purchase", branch="B002", quantity=10 ** 9),
+                sale(type="customer_return", branch="B002")):
+        assert validate_transaction(txn, [])[0] is False
+        assert data.branches == before
+
+
+def test_batch_id_with_control_characters_is_skipped_and_never_printed():
+    data.batches[:] = [batch(batch="BAT\n\x1b[31mFAKE"), batch(batch="OK1")]
+    report, issues = reports.generate_expiry_report()
+    assert [b["batch"] for rows in report.values() for b in rows] == ["OK1"]
+    assert len(issues) == 1 and "\x1b" not in issues[0] and "\n" not in issues[0]
+    text = capture(dashboard.print_reports, [], {})
+    assert "\x1b" not in text and "FAKE\n" not in text
+
+
+def test_batch_id_too_long_or_blank_is_skipped():
+    data.batches[:] = [batch(batch="X" * 65), batch(batch="   "), batch(batch=""), batch(batch=5), batch(batch="OK")]
+    report, issues = reports.generate_expiry_report()
+    assert [b["batch"] for rows in report.values() for b in rows] == ["OK"] and len(issues) == 4
+
+
+def test_batch_expiry_days_out_of_range_is_skipped():
+    data.batches[:] = [batch(batch="A", expiry_days=10 ** 9), batch(batch="B", expiry_days=-10 ** 9), batch(batch="C")]
+    report, issues = reports.generate_expiry_report()
+    assert [b["batch"] for rows in report.values() for b in rows] == ["C"] and len(issues) == 2
+
+
+def test_product_name_and_category_must_be_text():
+    data.products["P001"]["name"] = 5
+    data.products["P002"]["category"] = "  "
+    assert set(reports.usable_products()) == {"P003", "P004"}
+    assert len(reports.check_data_integrity()) == 2
+
+
+def test_process_all_with_invalid_history_returns_controlled_rejections():
+    for bad in ({}, "text", 5, ()):
+        before = all_stock()
+        results = process_all([sale(id="A"), sale(id="B")], bad)
+        assert [r["status"] for r in results] == ["REJECTED", "REJECTED"]
+        assert all("History must be a list" in r["reason"] for r in results)
+        assert all_stock() == before
+    assert process_all("nope", {}) == []
+
+
+def test_huge_price_is_excluded_instead_of_crashing_valuation():
+    data.products["P001"]["price"] = 10 ** 400
+    data.products["P002"]["cost"] = 1e308
+    data.products["P003"]["price"] = float("1e308")
+    assert set(reports.usable_products()) == {"P004"}
+    value = reports.calculate_stock_value()["company"]
+    assert all(math.isfinite(v) for v in value.values())
+    capture(dashboard.print_reports, [], {})
+    capture(dashboard.generate_inventory_dashboard, [], {})
+
+
+def test_maximum_supported_amounts_never_produce_inf_or_nan():
+    for product in data.products.values():
+        product["price"] = validation.MAX_AMOUNT
+        product["cost"] = validation.MAX_AMOUNT
+    for branch in data.branches.values():
+        for product_id in branch["inventory"]:
+            branch["inventory"][product_id] = validation.MAX_STOCK
+    value = reports.calculate_stock_value()
+    for row in [value["company"], *value["branches"].values()]:
+        assert all(math.isfinite(v) for v in row.values())
+    capture(dashboard.generate_inventory_dashboard, [], {})
+
+
+def test_is_amount_bounds():
+    assert validation.is_amount(0) and validation.is_amount(validation.MAX_AMOUNT) and validation.is_amount(1.5)
+    for bad in (-1, validation.MAX_AMOUNT + 1, 10 ** 400, float("nan"), float("inf"), True, "5", None):
+        assert not validation.is_amount(bad), bad
+
+
+def test_money_formatter_always_has_two_decimals():
+    money = dashboard.make_money_formatter()
+    assert money(1.5) == "$1.50" and money(100) == "$100.00" and money(0.1 + 0.2) == "$0.30"
+
+
+def test_sample_output_file_matches_program_output():
+    folder = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(folder, "sample_output.txt"), encoding="utf-8") as sample:
+        expected = sample.read()
+    assert capture(main_module.main) == expected
+
+
+def test_workflow_file_runs_tests_on_push_and_pull_request():
+    folder = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(folder, ".github", "workflows", "tests.yml"), encoding="utf-8") as workflow:
+        text = workflow.read()
+    assert "push" in text and "pull_request" in text and "python test_inventory_system.py" in text
+
+
+def test_no_source_file_contains_comments_or_docstrings():
+    import ast
+    import tokenize
+    folder = os.path.dirname(os.path.abspath(__file__))
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".py"):
+            continue
+        path = os.path.join(folder, name)
+        with tokenize.open(path) as handle:
+            source = handle.read()
+        tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+        assert not [t for t in tokens if t.type == tokenize.COMMENT], name
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)):
+                assert ast.get_docstring(node) is None, name
+
+
+def test_check_history_integrity_lists_ignored_entries():
+    good = history_with(sale(id="S1", quantity=2))
+    assert reports.check_history_integrity(good) == []
+    bad = good + [
+        {"id": "N1", "type": "customer_return", "branch": "B001", "product": "P001", "quantity": -100, "status": "SUCCESS"},
+        {"id": "N2", "type": "sale", "branch": "B999", "product": "P001", "quantity": 5, "status": "SUCCESS"},
+        {"id": "N3", "type": "sale", "branch": "B001", "product": "P001", "quantity": 5, "status": "REJECTED"},
+        "junk",
+    ]
+    problems = reports.check_history_integrity(bad)
+    assert len(problems) == 3 and "N1" in problems[0] and "N2" in problems[1] and "not a dictionary" in problems[2]
+    assert reports.check_history_integrity({}) == ["History must be a list, got dict"]
+
+
+def test_print_reports_warns_about_ignored_history_entries():
+    history = history_with(sale(id="S1", quantity=2))
+    history.append({"id": "N1", "type": "sale", "branch": "B999", "product": "P001", "quantity": 5, "status": "SUCCESS"})
+    text = capture(dashboard.print_reports, history, {})
+    assert "Data Warnings" in text and "N1" in text and "ignored" in text
+
+
 def test_every_function_in_every_module_has_a_test():
-    """Guard: adding a new function without a test makes this fail."""
+    import ast
     with open(__file__, encoding="utf-8") as test_file:
-        source = test_file.read()
+        tree = ast.parse(test_file.read())
+    called = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Attribute):
+                called.add(node.func.attr)
+            elif isinstance(node.func, ast.Name):
+                called.add(node.func.id)
+        elif isinstance(node, ast.Attribute):
+            called.add(node.attr)
     missing = []
     for module in (validation, txmod, reports, dashboard, main_module):
         for name, fn in inspect.getmembers(module, inspect.isfunction):
-            if fn.__module__ != module.__name__:
-                continue
-            if f".{name}" not in source and f"{name}(" not in source:
+            if fn.__module__ == module.__name__ and name not in called:
                 missing.append(f"{module.__name__}.{name}")
     assert not missing, missing
 
-
-# ---------- Runner ----------
 
 def run_all():
     tests = [(name, fn) for name, fn in sorted(globals().items()) if name.startswith("test_") and callable(fn)]
@@ -1193,7 +1470,7 @@ def run_all():
         reset_data()
         try:
             fn()
-        except Exception as error:  # noqa: BLE001  (AssertionError or any crash both count as failures)
+        except Exception as error:
             failures += 1
             print(f"FAIL {name}: {type(error).__name__}: {error}")
     reset_data()
