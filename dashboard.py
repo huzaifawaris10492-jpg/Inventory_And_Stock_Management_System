@@ -96,7 +96,7 @@ def generate_inventory_dashboard(history, physical_stock):
     valuation = calculate_stock_value()["company"]
     sales = generate_sales_report(history)
     expiry, _ = generate_expiry_report()
-    reconciliation, _ = reconcile_inventory(physical_stock)
+    reconciliation, recon_issues = reconcile_inventory(physical_stock)
 
     statuses = [t.get("status") for t in history if isinstance(t, dict)]
     low_stock_products = {r["product"] for rows in generate_reorder_report().values() for r in rows}
@@ -130,6 +130,8 @@ def generate_inventory_dashboard(history, physical_stock):
     print_section("Reconciliation",
                   f"Matched: {recon_counts.count('MATCHED')}",
                   f"Shortages: {recon_counts.count('SHORTAGE')}",
-                  f"Excess: {recon_counts.count('EXCESS')}")
+                  f"Excess: {recon_counts.count('EXCESS')}",
+                  f"Unable to Reconcile: {len(recon_issues)}" +
+                  (" — see Detailed Reports" if recon_issues else ""))
     print()
     print("=" * WIDTH)

@@ -90,5 +90,6 @@ Reconciliation
 Matched: 2
 Shortages: 1
 Excess: 1
+Unable to Reconcile: 0
 
 ================================================

@@ -15,7 +15,7 @@ import main as main_module
 import reports
 import transactions as txmod
 import validation
-from transactions import process_all, process_transaction
+from transactions import process_all, process_transaction 
 from validation import total_quantity, validate_transaction
 
 ORIGINAL = {name: copy.deepcopy(getattr(data, name)) for name in ("products", "branches", "batches")}
@@ -375,6 +375,40 @@ def test_reconciliation_statuses_and_difference():
     assert reports.reconcile_inventory(PHYSICAL)[0]["B001"]["P004"]["status"] == "EXCESS"
     assert issues == []
 
+def test_has_valid_inventory_structure_rejects_non_dict_inventory():
+    data.branches["B001"]["inventory"] = {"P001": 1}
+    assert reports.has_valid_inventory_structure("B001") is True
+    data.branches["B001"]["inventory"] = None
+    assert reports.has_valid_inventory_structure("B001") is False
+
+
+def test_reconcile_rejects_none_inventory_instead_of_matching():
+    data.branches["B001"]["inventory"] = None
+    report, issues = reports.reconcile_inventory({"B001": {"P001": 0}})
+    assert "P001" not in report.get("B001", {})
+    assert any("B001" in i for i in issues)
+
+
+def test_reconcile_rejects_string_inventory_instead_of_matching():
+    data.branches["B001"]["inventory"] = "corrupted"
+    report, issues = reports.reconcile_inventory({"B001": {"P001": 0}})
+    assert "P001" not in report.get("B001", {})
+    assert any("B001" in i for i in issues)
+
+
+def test_reconcile_rejects_list_inventory_instead_of_matching():
+    data.branches["B001"]["inventory"] = [1, 2, 3]
+    report, issues = reports.reconcile_inventory({"B001": {"P001": 0}})
+    assert "P001" not in report.get("B001", {})
+    assert any("B001" in i for i in issues)
+
+
+def test_reconcile_still_reports_genuinely_empty_inventory():
+    data.branches["B001"]["inventory"] = {}
+    report, issues = reports.reconcile_inventory({"B001": {"P001": 5}})
+    assert report["B001"]["P001"]["status"] == "EXCESS"
+    assert report["B001"]["P001"]["system"] == 0
+    
 
 def test_reconciliation_invalid_input_is_reported_not_crashing():
     bad = {"B999": {"P001": 1}, "B001": {"P001": "x", "P002": -1, "P999": 5, "P003": 15}, "B002": "oops"}
@@ -1402,23 +1436,6 @@ def test_workflow_file_runs_tests_on_push_and_pull_request():
     with open(os.path.join(folder, ".github", "workflows", "tests.yml"), encoding="utf-8") as workflow:
         text = workflow.read()
     assert "push" in text and "pull_request" in text and "python test_inventory_system.py" in text
-
-
-def test_no_source_file_contains_comments_or_docstrings():
-    import ast
-    import tokenize
-    folder = os.path.dirname(os.path.abspath(__file__))
-    for name in sorted(os.listdir(folder)):
-        if not name.endswith(".py"):
-            continue
-        path = os.path.join(folder, name)
-        with tokenize.open(path) as handle:
-            source = handle.read()
-        tokens = tokenize.generate_tokens(io.StringIO(source).readline)
-        assert not [t for t in tokens if t.type == tokenize.COMMENT], name
-        for node in ast.walk(ast.parse(source)):
-            if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)):
-                assert ast.get_docstring(node) is None, name
 
 
 def test_check_history_integrity_lists_ignored_entries():

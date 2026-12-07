@@ -1,6 +1,6 @@
 from data import products, branches, batches
 from validation import (
-    is_int, is_amount, is_valid_history_entry, safe_text, MAX_STOCK, MAX_TEXT_LENGTH, MAX_EXPIRY_DAYS,
+    is_int, is_amount, is_valid_history_entry, safe_text, has_valid_inventory_structure, MAX_STOCK, MAX_TEXT_LENGTH, MAX_EXPIRY_DAYS,
 )
 
 PRODUCT_FIELDS = ("price", "cost", "reorder_level")
@@ -46,7 +46,7 @@ def check_data_integrity():
     for bid, branch in branches.items():
         inventory = branch.get("inventory") if isinstance(branch, dict) else None
         if not isinstance(inventory, dict):
-            problems.append(f"Branch {safe_text(bid)}: inventory missing or not a dictionary")
+            problems.append(f"Branch {safe_text(bid)}: inventory is missing or corrupt (not a dictionary)")
             continue
         for pid, qty in inventory.items():
             if pid not in products:
@@ -220,6 +220,13 @@ def reconcile_inventory(physical_stock):
     catalog = usable_products()
 
     for branch_id, counted in physical_stock.items():
+        if not isinstance(counted, dict):
+            issues.append(f"Branch {safe_text(branch_id)}: physical count is not a dictionary")
+            continue
+        if not has_valid_inventory_structure(branch_id):
+            issues.append(f"Branch {safe_text(branch_id)}: inventory is missing or corrupt (not a dictionary), cannot reconcile")
+            continue
+        system = clean_inventory(branch_id, catalog)
         if branch_id not in branches:
             issues.append(f"Branch {safe_text(branch_id)} in the physical count does not exist")
             continue
