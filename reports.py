@@ -220,18 +220,14 @@ def reconcile_inventory(physical_stock):
     catalog = usable_products()
 
     for branch_id, counted in physical_stock.items():
-        if not isinstance(counted, dict):
-            issues.append(f"Branch {safe_text(branch_id)}: physical count is not a dictionary")
-            continue
-        if not has_valid_inventory_structure(branch_id):
-            issues.append(f"Branch {safe_text(branch_id)}: inventory is missing or corrupt (not a dictionary), cannot reconcile")
-            continue
-        system = clean_inventory(branch_id, catalog)
         if branch_id not in branches:
             issues.append(f"Branch {safe_text(branch_id)} in the physical count does not exist")
             continue
         if not isinstance(counted, dict):
             issues.append(f"Branch {safe_text(branch_id)}: physical count is not a dictionary")
+            continue
+        if not has_valid_inventory_structure(branch_id):
+            issues.append(f"Branch {safe_text(branch_id)}: inventory is missing or corrupt (not a dictionary), cannot reconcile")
             continue
         system = clean_inventory(branch_id, catalog)
         corrupt = corrupt_stock_products(branch_id, catalog)

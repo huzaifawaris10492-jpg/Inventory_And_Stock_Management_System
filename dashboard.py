@@ -131,7 +131,6 @@ def generate_inventory_dashboard(history, physical_stock):
                   f"Matched: {recon_counts.count('MATCHED')}",
                   f"Shortages: {recon_counts.count('SHORTAGE')}",
                   f"Excess: {recon_counts.count('EXCESS')}",
-                  f"Unable to Reconcile: {len(recon_issues)}" +
-                  (" — see Detailed Reports" if recon_issues else ""))
+                  f"Unable to Reconcile: {len(recon_issues)}")
     print()
     print("=" * WIDTH)

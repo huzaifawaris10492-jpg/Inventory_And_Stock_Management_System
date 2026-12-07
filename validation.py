@@ -92,6 +92,10 @@ def total_quantity(history, **filters):
         and all(t.get(key) == value for key, value in filters.items())
     )
 
+def has_valid_inventory_structure(branch_id):
+    branch = branches.get(branch_id)
+    inventory = branch.get("inventory") if isinstance(branch, dict) else None
+    return isinstance(inventory, dict)
 
 def run_checks(txn, history, *checks):
     for check in checks:
