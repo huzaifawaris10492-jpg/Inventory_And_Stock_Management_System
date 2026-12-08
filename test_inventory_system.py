@@ -423,6 +423,14 @@ def test_reconciliation_flags_uncounted_products():
     assert sum("not counted" in i for i in issues) == 3
 
 
+def test_reconcile_flags_zero_stock_product_omitted_from_count_as_not_counted():
+    data.branches["B001"]["inventory"]["P002"] = 0
+    report, issues = reports.reconcile_inventory({"B001": {"P001": 50, "P003": 15, "P004": 100}})
+    assert "P002" not in report["B001"]
+    assert any("P002" in i and "was not counted" in i for i in issues)
+    assert len(issues) == 1
+
+
 def test_integrity_check_finds_bad_data_and_reports_skip_it():
     data.products["P005"] = {"name": "Broken", "price": "free"}
     data.branches["B001"]["inventory"].update({"P999": 3, "P002": -1})

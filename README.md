@@ -15,7 +15,7 @@ Supported Python: 3.10 or newer (developed and tested on 3.12 and 3.13).
 | `reports.py` | `generate_expiry_report()`, `generate_reorder_report()`, `calculate_stock_value()`, `generate_sales_report()`, `reconcile_inventory()` |
 | `dashboard.py` | `print_reports()` and `generate_inventory_dashboard()` (the final dashboard) |
 | `main.py` | Entry point: runs the starter + demo transactions and prints all reports and the dashboard |
-| `test_inventory_system.py` | 168 tests: one or more per function, every mandatory edge case, regression, security and stress tests |
+| `test_inventory_system.py` | 170 tests: one or more per function, every mandatory edge case, regression, security and stress tests |
 | `sample_output.txt` | Output of `python main.py` |
 | `.github/workflows/tests.yml` | Runs the tests and the sample-output comparison on every push and pull request |
 
