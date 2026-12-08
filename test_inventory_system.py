@@ -1188,7 +1188,8 @@ def test_reconcile_inventory_zero_counts_and_unlisted_system_stock():
 def test_reconcile_inventory_empty_system_inventory():
     data.branches["B001"]["inventory"] = {}
     report, issues = reports.reconcile_inventory({"B001": {"P001": 4}})
-    assert report["B001"]["P001"]["status"] == "EXCESS" and issues == []
+    assert report["B001"]["P001"]["status"] == "EXCESS"
+    assert all("was not counted" in issue for issue in issues)
 
 
 def test_reconcile_inventory_corrupt_system_stock_is_flagged_not_matched():

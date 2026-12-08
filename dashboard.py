@@ -92,6 +92,8 @@ def print_reports(history, physical_stock):
 
 
 def generate_inventory_dashboard(history, physical_stock):
+    if not isinstance(history, list):
+        history = []
     money = make_money_formatter()
     valuation = calculate_stock_value()["company"]
     sales = generate_sales_report(history)

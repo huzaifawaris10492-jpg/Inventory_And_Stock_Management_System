@@ -218,7 +218,6 @@ def reconcile_inventory(physical_stock):
     if not isinstance(physical_stock, dict):
         return report, ["Physical stock must be a dictionary of branch -> product -> count"]
     catalog = usable_products()
-
     for branch_id, counted in physical_stock.items():
         if branch_id not in branches:
             issues.append(f"Branch {safe_text(branch_id)} in the physical count does not exist")
@@ -248,8 +247,8 @@ def reconcile_inventory(physical_stock):
                     "status": reconcile_status(system_qty, physical_qty),
                 }
         issues.extend(
-            f"Branch {safe_text(branch_id)}: product {pid} has system stock but was not counted"
-            for pid in system if pid not in counted
+            f"Branch {safe_text(branch_id)}: product {safe_text(pid)} was not counted"
+            for pid in catalog if pid not in counted and pid not in corrupt
         )
         report[branch_id] = rows
     return report, issues
